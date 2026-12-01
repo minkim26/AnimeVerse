@@ -1,5 +1,5 @@
-import { getJSON, setJSON } from './cache.ts'
-import { AniListUpstreamError } from './anilistServer.ts'
+import { getJSON, invalidate, setJSON } from './cache.ts'
+import { AniListNotFoundError, AniListUpstreamError } from './anilistServer.ts'
 
 /*
  * Read-through cache for the /anilist proxy. On top of a plain TTL cache it
@@ -64,8 +64,12 @@ async function refresh<T>(
         return { value, status: 'MISS' }
     } catch (err) {
         // Only an AniList failure falls back to the old copy. A "not found" is a
-        // real answer, and anything else is a bug the caller should see.
-        if (stale && err instanceof AniListUpstreamError) {
+        // real answer, so the old copy is dropped (or a later failure would
+        // serve a removed anime as stale), and anything else is a bug the
+        // caller should see.
+        if (err instanceof AniListNotFoundError) {
+            await invalidate(key)
+        } else if (stale && err instanceof AniListUpstreamError) {
             return { value: stale.value, status: 'STALE' }
         }
         throw err

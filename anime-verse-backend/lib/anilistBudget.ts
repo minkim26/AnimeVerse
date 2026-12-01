@@ -47,6 +47,21 @@ local oldest = redis.call('ZRANGE', KEYS[1], 0, 0, 'WITHSCORES')
 return oldest[2] + ${WINDOW_MS} - now
 `
 
+/*
+ * Sets the block to last ARGV[1] seconds unless a longer one is already in
+ * place, so concurrent 429s with different Retry-After values can't shorten
+ * each other. Returns the milliseconds left either way.
+ */
+const EXTEND_BLOCK = `
+local requestedMs = tonumber(ARGV[1]) * 1000
+local remainingMs = redis.call('PTTL', KEYS[1])
+if remainingMs < requestedMs then
+    redis.call('SET', KEYS[1], '1', 'PX', requestedMs)
+    return requestedMs
+end
+return remainingMs
+`
+
 /* Takes one slot if the budget allows. Returns 0 if taken, else ms until one may free up. */
 export async function takeUpstreamSlot(): Promise<number> {
     const waitMs = await redis.eval(TAKE_SLOT, {
@@ -60,12 +75,13 @@ export async function takeUpstreamSlot(): Promise<number> {
  * AniList answered 429: stop calling it until its Retry-After has passed.
  * The header is whole seconds; anything missing, non-numeric, or
  * non-positive falls back to a default, and the wait is capped so a bad
- * value can't lock the proxy out for long. Returns the seconds actually
- * blocked, which is what clients should be told to wait.
+ * value can't lock the proxy out for long. Returns the seconds left on the
+ * block, which is what clients should be told to wait. An existing longer
+ * block is kept.
  */
 export async function blockUpstream(retryAfterHeader: string | null): Promise<number> {
     const seconds = Number(retryAfterHeader)
     const blockFor = Number.isFinite(seconds) && seconds > 0 ? Math.min(Math.ceil(seconds), MAX_BLOCK_SECONDS) : DEFAULT_BLOCK_SECONDS
-    await redis.set(BLOCKED_KEY, '1', { EX: blockFor })
-    return blockFor
+    const remainingMs = await redis.eval(EXTEND_BLOCK, { keys: [BLOCKED_KEY], arguments: [String(blockFor)] })
+    return Math.ceil(Number(remainingMs) / 1000)
 }

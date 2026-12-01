@@ -435,6 +435,21 @@ describe('/anilist proxy', () => {
             expect(spy).toHaveBeenCalledTimes(1)
         })
 
+        it('forgets an anime once AniList says it does not exist, so it is never served stale later', async () => {
+            const spy = mockUpstream(upstreamResponse({ data: { Media: mediaItem(11) } }))
+            await get('/anilist/media/11')
+            await expireCachedResponses()
+            spy.mockResolvedValueOnce(upstreamResponse({ data: { Media: null } }, 404))
+            const removed = await get('/anilist/media/11')
+            spy.mockResolvedValue(upstreamResponse({}, 503))
+
+            const afterwards = await get('/anilist/media/11')
+
+            expect(removed.status).toBe(404)
+            expect(afterwards.status).toBe(502)
+            expect(afterwards.headers['x-cache']).toBeUndefined()
+        })
+
         it('keeps free-form search entries for an hour only, to bound Redis memory', async () => {
             mockUpstream(upstreamResponse(pageBody([1])))
             await get('/anilist/search?q=retention')

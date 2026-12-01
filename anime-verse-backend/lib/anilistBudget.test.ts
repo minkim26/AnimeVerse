@@ -64,6 +64,23 @@ describe('upstream budget', () => {
             expect(waitMs).toBeLessThanOrEqual(expectedMs)
         })
 
+        it('keeps the longest cooldown when a shorter Retry-After arrives later', async () => {
+            await blockUpstream('120')
+            const remaining = await blockUpstream('5')
+
+            expect(remaining).toBeGreaterThan(115)
+            expect(remaining).toBeLessThanOrEqual(120)
+            expect(await takeUpstreamSlot()).toBeGreaterThan(115_000)
+        })
+
+        it('extends the cooldown when a longer Retry-After arrives later', async () => {
+            await blockUpstream('5')
+            const remaining = await blockUpstream('60')
+
+            expect(remaining).toBeGreaterThan(55)
+            expect(remaining).toBeLessThanOrEqual(60)
+        })
+
         it('does not spend budget while blocked', async () => {
             await blockUpstream('30')
 

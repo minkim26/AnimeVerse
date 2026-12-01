@@ -10,6 +10,7 @@ import avatarRouter from './avatar.ts'
 import swipesRouter from './swipes.ts'
 import recommendationsRouter from './recommendations.ts'
 import adminRouter from './admin.ts'
+import anilistRouter from './anilist.ts'
 
 const router = Router()
 router.use('/users', usersRouter)
@@ -22,5 +23,6 @@ router.use('/avatar', avatarRouter)
 router.use('/swipes', swipesRouter)
 router.use('/recommendations', recommendationsRouter)
 router.use('/admin', adminRouter)
+router.use('/anilist', anilistRouter)
 
 export default router

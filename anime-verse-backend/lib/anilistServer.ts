@@ -17,6 +17,70 @@ const MEDIA_BY_ID_QUERY = `
     }
 `
 
+/*
+ * Kept in sync by hand with MEDIA_LIST_QUERY in the frontend's
+ * src/services/anilist.ts (separate npm packages, nothing to import across).
+ * Backs the /anilist proxy's search and deck endpoints.
+ */
+const MEDIA_LIST_QUERY = `
+    query (
+        $page: Int
+        $perPage: Int
+        $genre_in: [String]
+        $genre_not_in: [String]
+        $isAdult: Boolean
+        $sort: [MediaSort]
+        $search: String
+    ) {
+        Page(page: $page, perPage: $perPage) {
+            pageInfo {
+                hasNextPage
+            }
+            media(
+                genre_in: $genre_in
+                genre_not_in: $genre_not_in
+                isAdult: $isAdult
+                sort: $sort
+                search: $search
+                type: ANIME
+            ) {
+                id
+                title { english romaji }
+                coverImage { medium large extraLarge }
+                description(asHtml: false)
+                genres
+                tags { name rank }
+                isAdult
+            }
+        }
+    }
+`
+
+/*
+ * The detail page's fields are all requested up front so the cached shape
+ * doesn't have to change when that page ships.
+ */
+const MEDIA_DETAIL_QUERY = `
+    query ($id: Int) {
+        Media(id: $id, type: ANIME) {
+            id
+            title { english romaji }
+            coverImage { medium large extraLarge }
+            description(asHtml: false)
+            genres
+            tags { name rank }
+            isAdult
+            averageScore
+            episodes
+            status
+            season
+            seasonYear
+            studios(isMain: true) { nodes { name } }
+            trailer { id site }
+        }
+    }
+`
+
 interface AniListMedia {
     id: number
     title: { english: string | null; romaji: string | null }
@@ -25,6 +89,56 @@ interface AniListMedia {
     genres: string[]
     tags: AniListTag[]
     isAdult: boolean | null
+}
+
+export interface AniListMediaDetail extends AniListMedia {
+    averageScore: number | null
+    episodes: number | null
+    status: string | null
+    season: string | null
+    seasonYear: number | null
+    studios: { nodes: { name: string }[] }
+    trailer: { id: string | null; site: string | null } | null
+}
+
+export interface MediaListVariables {
+    page: number
+    perPage: number
+    genre_in?: string[]
+    genre_not_in?: string[]
+    isAdult?: boolean
+    sort?: string[]
+    search?: string
+}
+
+interface MediaPage {
+    media: AniListMedia[]
+    hasNextPage: boolean
+}
+
+/*
+ * Any failure talking to AniList: network error, timeout, non-2xx, GraphQL
+ * errors, or an unexpected response shape. The /anilist routes turn this
+ * into a 502; anything that isn't one of these classes is a bug on our side
+ * and is left to app.ts's 500 handler.
+ */
+export class AniListUpstreamError extends Error {}
+
+/* AniList said "slow down". retryAfter is its Retry-After header, verbatim. */
+export class AniListRateLimitError extends AniListUpstreamError {
+    retryAfter: string | null
+
+    constructor(retryAfter: string | null) {
+        super('AniList rate limit reached')
+        this.retryAfter = retryAfter
+    }
+}
+
+/* AniList answered fine but has no Media for the requested id. */
+export class AniListNotFoundError extends Error {
+    constructor(id: number) {
+        super(`AniList has no Media for id ${id}`)
+    }
 }
 
 function stripSynopsisHtml(description: string | null): string {
@@ -37,12 +151,67 @@ function stripSynopsisHtml(description: string | null): string {
 }
 
 /*
- * fetchAnimeById — the first server-side AniList caller in this codebase;
- * everywhere else, src/services/anilist.ts calls AniList from the browser.
- * Deliberately duplicates that file's title/posterUrl/synopsis/isAdult
- * derivation (frontend and backend are separate npm packages, nothing to
- * import across) so a "verified" row matches what a fresh client-side
- * fetch would have produced.
+ * The one place that talks to AniList's GraphQL endpoint. Throws on any
+ * failure (rate limit, HTTP error, GraphQL error) so callers never cache or
+ * return a half-answer; GraphQL reports query-level failures as a 200 with
+ * an `errors` array, so response.ok alone isn't enough.
+ */
+async function anilistRequest<T>(query: string, variables: object): Promise<T> {
+    let response: Response
+    try {
+        response = await fetch(ANILIST_API_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ query, variables }),
+            signal: AbortSignal.timeout(30_000)
+        })
+    } catch (err) {
+        throw new AniListUpstreamError(`AniList request failed: ${err instanceof Error ? err.message : 'network error'}`)
+    }
+
+    if (response.status === 429) {
+        throw new AniListRateLimitError(response.headers.get('Retry-After'))
+    }
+    if (!response.ok) {
+        throw new AniListUpstreamError(`AniList request failed: HTTP ${response.status}`)
+    }
+
+    const json = (await response.json()) as { data?: T; errors?: { message: string }[] }
+    if (json.errors?.length) {
+        throw new AniListUpstreamError(`AniList rejected the query: ${json.errors[0]!.message}`)
+    }
+    if (!json.data) {
+        throw new AniListUpstreamError('AniList returned an unexpected response shape')
+    }
+    return json.data
+}
+
+export async function fetchMediaPage(variables: MediaListVariables): Promise<MediaPage> {
+    const data = await anilistRequest<{ Page?: { media?: AniListMedia[]; pageInfo?: { hasNextPage?: boolean } } }>(
+        MEDIA_LIST_QUERY,
+        variables
+    )
+    const media = data.Page?.media
+    if (!media) {
+        throw new AniListUpstreamError('AniList returned an unexpected response shape')
+    }
+    return { media, hasNextPage: data.Page?.pageInfo?.hasNextPage ?? false }
+}
+
+export async function fetchMediaDetail(id: number): Promise<AniListMediaDetail> {
+    const data = await anilistRequest<{ Media?: AniListMediaDetail | null }>(MEDIA_DETAIL_QUERY, { id })
+    if (!data.Media) {
+        throw new AniListNotFoundError(id)
+    }
+    return data.Media
+}
+
+/*
+ * fetchAnimeById — server-side caller for the anime-cache verification
+ * worker (consumer.ts). Deliberately duplicates src/services/anilist.ts's
+ * title/posterUrl/synopsis/isAdult derivation (frontend and backend are
+ * separate npm packages, nothing to import across) so a "verified" row
+ * matches what a fresh client-side fetch would have produced.
  *
  * Throws on any failure — HTTP error, GraphQL error, or a missing Media
  * (the anime was removed from AniList) — so the caller (consumer.ts's
@@ -50,28 +219,10 @@ function stripSynopsisHtml(description: string | null): string {
  * processThumbnailMessage.
  */
 export async function fetchAnimeById(id: number): Promise<Omit<AnimeCacheInput, 'id'>> {
-    const response = await fetch(ANILIST_API_URL, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ query: MEDIA_BY_ID_QUERY, variables: { id } }),
-        signal: AbortSignal.timeout(30_000)
-    })
-
-    if (!response.ok) {
-        throw new Error(`AniList request failed: HTTP ${response.status}`)
-    }
-
-    const json = (await response.json()) as {
-        data?: { Media?: AniListMedia | null }
-        errors?: { message: string }[]
-    }
-    if (json.errors?.length) {
-        throw new Error(`AniList rejected the query: ${json.errors[0]!.message}`)
-    }
-
-    const media = json.data?.Media
+    const data = await anilistRequest<{ Media?: AniListMedia | null }>(MEDIA_BY_ID_QUERY, { id })
+    const media = data.Media
     if (!media) {
-        throw new Error(`AniList has no Media for id ${id}`)
+        throw new AniListNotFoundError(id)
     }
 
     return {

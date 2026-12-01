@@ -29,7 +29,7 @@ The app is a React SPA backed by a single Express + Prisma + Postgres API, orche
 
 ## Architecture
 
-The backend is one Express API, not the four-Flask-microservice split the pre-rewrite version used — see the legacy-site callout above. The one deliberately asynchronous piece is avatar uploads: the API responds as soon as the original lands in Supabase Storage, and a separate RabbitMQ-consuming worker (`consumer.ts`) generates the thumbnail in the background. AniList data (Discover's deck, Browse & Search, the random-anime widget) is fetched directly from the browser rather than proxied, since there's nothing there worth caching or gating server-side.
+The backend is one Express API, not the four-Flask-microservice split the pre-rewrite version used — see the legacy-site callout above. The one deliberately asynchronous piece is avatar uploads: the API responds as soon as the original lands in Supabase Storage, and a separate RabbitMQ-consuming worker (`consumer.ts`) generates the thumbnail in the background. AniList data (Discover's deck, Browse & Search, the random-anime widget) goes through the backend's `/anilist` proxy, which caches in Redis and shares one request budget across all users.
 
 - [docs/architecture.md](docs/architecture.md) — full service breakdown and request-flow diagrams
 - [docs/avatar-upload-pipeline.md](docs/avatar-upload-pipeline.md) — the avatar pipeline's full request lifecycle
@@ -115,16 +115,18 @@ Full interactive docs are served at `/api-docs` on any running instance (`http:/
 
 ## Continuous Integration
 
-`.github/workflows/ci.yml` runs on every push/PR to `main`, in three jobs: `frontend` (lint, build, Vitest), `backend` (type-check, migrate+seed, Vitest against real Postgres/Redis/RabbitMQ service containers), and `e2e` (boots the real backend against service containers, then runs the Playwright suite from the root package). None of these jobs deploy anywhere themselves; `deploy.yml` runs separately once `ci.yml` succeeds on `main` (see [Deployment](#deployment)).
+`.github/workflows/ci.yml` runs on every push/PR to `main`, in three jobs: `frontend` (lint, build, Vitest), `backend` (type-check, migrate+seed, Vitest against real Postgres/Redis/RabbitMQ service containers), and `e2e` (boots the real backend against service containers, then runs the Playwright suite from the root package). In `e2e`, the backend talks to a mock AniList (`anime-verse-backend/scripts/mock-anilist.ts`) instead of the real API. None of these jobs deploy anywhere themselves; `deploy.yml` runs separately once `ci.yml` succeeds on `main` (see [Deployment](#deployment)).
 
 A separate workflow, `.github/workflows/update-e2e-snapshots.yml`, is `workflow_dispatch`-only (manual trigger, never runs on push/PR) and regenerates the Linux visual-regression baselines in `e2e/visual.spec.ts-snapshots/`, then opens a PR with the result. See `CLAUDE.md`'s "UI Change Workflow" section for when to run it.
+
+`.github/workflows/anilist-smoke.yml` runs nightly and on manual dispatch. It runs the backend's real AniList queries against the live API and fails when AniList changes its responses. It isn't a PR check.
 
 ## Known Limitations
 
 - Watchlist and Reviews have full Prisma models and REST endpoints but no frontend UI. Nothing in the app calls them.
 - The backend is a single Proxmox host with no redundancy. If it goes down, `api`, `consumer`, `rabbitmq`, `redis`, and `cloudflared` all go down together, taking the public site with them since `cloudflared` is the only path in. Accepted trade-off at this app's scale.
 - `rabbitmq` and `redis` have no backups. Redis is pure cache, safe to lose. RabbitMQ persists its queues to the `rabbitmq_data` volume, so pending and dead-lettered messages survive a container restart or recreation, but not a lost or deleted volume.
-- The Playwright E2E suite drives a real login through Auth0's hosted Universal Login and lets the browser hit AniList's real GraphQL API. Nothing is mocked, so a slow AniList response can fail the suite even when the app code is correct.
+- The Playwright E2E suite drives a real login through Auth0's hosted Universal Login, so an Auth0 outage can fail it. AniList is mocked in CI; a nightly workflow checks the backend's real AniList queries against the live API.
 
 ## Deployment
 

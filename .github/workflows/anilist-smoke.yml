@@ -1,0 +1,39 @@
+name: AniList Smoke Test
+
+# Runs the backend's real AniList queries against the live API every night.
+# It is not a PR check: PR e2e uses a mock (see ci.yml), so this is where an
+# AniList API change shows up, as a failed run here without blocking PRs.
+on:
+  schedule:
+    - cron: '0 4 * * *'
+  workflow_dispatch:
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    services:
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      REDIS_URL: redis://localhost:6379
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: anime-verse-backend/package-lock.json
+
+      - working-directory: anime-verse-backend
+        run: npm ci
+
+      - name: Query real AniList
+        working-directory: anime-verse-backend
+        run: npx tsx scripts/anilist-smoke.ts

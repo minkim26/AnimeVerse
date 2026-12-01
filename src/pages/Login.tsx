@@ -24,24 +24,34 @@ export default function Login() {
       <Navbar />
 
       <main className="flex-1 flex items-center justify-center px-4 py-12">
-        <div className="w-full max-w-md surface-card p-8 sm:p-10 text-center">
-          <h1 className="font-display text-3xl md:text-4xl font-bold tracking-tight mb-4 text-[var(--color-ink)]">
-            Welcome back
-          </h1>
-          <p className="text-sm text-[var(--color-muted)] mb-8">
-            Log in to see fresh recommendations tuned to your taste.
-          </p>
+        <div className="w-full max-w-3xl grid grid-cols-1 md:grid-cols-2 gap-6 items-center">
+          <div className="tile-accent overflow-hidden aspect-[4/5]" style={{ background: 'var(--color-peach)' }}>
+            <img
+              src="/character-bust.png"
+              alt=""
+              className="w-full h-full object-cover object-top"
+            />
+          </div>
 
-          <button onClick={handleLogin} className="btn btn-accent w-full px-6 py-3 text-sm">
-            Log In
-          </button>
+          <div className="surface-card p-8 sm:p-10 text-center">
+            <h1 className="font-display text-3xl md:text-4xl font-bold tracking-tight mb-4 text-[var(--color-ink)]">
+              Welcome back
+            </h1>
+            <p className="text-sm text-[var(--color-muted)] mb-8">
+              Log in to see fresh recommendations tuned to your taste.
+            </p>
 
-          <p className="text-center text-sm text-[var(--color-muted)] mt-6">
-            Don't have an account?{' '}
-            <Link to="/signup" className="text-[var(--color-accent)] font-medium underline">
-              Sign Up
-            </Link>
-          </p>
+            <button onClick={handleLogin} className="btn btn-accent w-full px-6 py-3 text-sm">
+              Log In
+            </button>
+
+            <p className="text-center text-sm text-[var(--color-muted)] mt-6">
+              Don't have an account?{' '}
+              <Link to="/signup" className="text-[var(--color-accent)] font-medium underline">
+                Sign Up
+              </Link>
+            </p>
+          </div>
         </div>
       </main>
 

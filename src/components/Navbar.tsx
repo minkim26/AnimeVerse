@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useLocation } from 'react-router'
-import { Sparkles, Menu, X } from 'lucide-react'
+import { Menu, X } from 'lucide-react'
 import { useAuth0 } from '@auth0/auth0-react'
 
 export default function Navbar() {
@@ -38,7 +38,7 @@ export default function Navbar() {
           to="/"
           className="flex items-center gap-2 no-underline font-display text-xl sm:text-2xl tracking-tight text-[var(--color-ink)]"
         >
-          <Sparkles size={22} strokeWidth={2} className="text-[var(--color-accent)]" />
+          <img src="/nav-logo.png" alt="" width={24} height={24} />
           AnimeVerse
         </Link>
 

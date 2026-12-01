@@ -15,9 +15,17 @@ export default function PrivacyPolicy() {
         <span className="pill w-fit text-xs font-medium uppercase tracking-wide text-[var(--color-muted)]">
           Legal
         </span>
-        <h1 className="font-display text-3xl md:text-4xl font-bold tracking-tight text-[var(--color-ink)] mt-4 mb-8">
-          Privacy Policy
-        </h1>
+        <div className="flex items-center gap-4 mt-4 mb-8">
+          <div
+            className="tile-accent overflow-hidden shrink-0 w-14 h-14 sm:w-16 sm:h-16"
+            style={{ background: 'var(--color-peach)' }}
+          >
+            <img src="/character-badge.png" alt="" className="w-full h-full object-cover" />
+          </div>
+          <h1 className="font-display text-3xl md:text-4xl font-bold tracking-tight text-[var(--color-ink)]">
+            Privacy Policy
+          </h1>
+        </div>
 
         <article className="surface-card p-6 sm:p-10">
           <p className="text-[var(--color-ink)] leading-relaxed mb-6">

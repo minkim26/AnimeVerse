@@ -36,21 +36,21 @@ Browser (React SPA, Vite dev server on :5173 / vite preview or any static host)
                                    |                     -- invalidates the cached users/me entry
 ```
 
-Explore's Browse & Search and the profile page's random-anime feature call AniList directly from the browser. No backend route proxies or caches that traffic.
+Discover, Explore's Browse & Search and the profile page's random-anime feature reach AniList only through the backend's `/anilist` routes (see the AniList request flow below).
 
 ## Services
 
 | Service | Tech | Runs where | Talks to |
 |---|---|---|---|
-| Frontend | React 19 + Vite + TypeScript | Browser (dev server or static build) | Express API, AniList (directly) |
-| API | Express 5 + TypeScript | `anime-verse-backend`, Docker `api` service | Postgres (via Prisma), Supabase Storage, RabbitMQ |
+| Frontend | React 19 + Vite + TypeScript | Browser (dev server or static build) | Express API |
+| API | Express 5 + TypeScript | `anime-verse-backend`, Docker `api` service | Postgres (via Prisma), Redis, AniList (via `/anilist`), Supabase Storage, RabbitMQ |
 | Consumer | Node/TypeScript worker (`consumer.ts`) | Docker `consumer` service | RabbitMQ, Supabase Storage, Postgres (via Prisma) |
 | Database | Postgres | Docker `postgres` service (or a hosted Postgres instance) | — |
 | Queue | RabbitMQ | Docker `rabbitmq` service (management plugin enabled, UI on `:15672`) | — |
 | Cache / rate limiter | Redis | Docker `redis` service | — |
 | File storage | Supabase Storage | Hosted (Supabase project) | — |
 
-No application-level reverse proxy or API gateway sits between the frontend and the API: no routing, auth, or rate-limiting logic lives there, and the frontend calls the Express API and AniList directly over whatever origins `VITE_API_URL` and AniList's public GraphQL API resolve to. In production, Cloudflare's tunnel does terminate TLS and proxy `api.minkim26.tech` at the network edge (see [Deployment status](#deployment-status) below); there's just no request-handling layer in front of the API itself.
+No application-level reverse proxy or API gateway sits between the frontend and the API: no routing, auth, or rate-limiting logic lives there, and the frontend calls the Express API over whatever origin `VITE_API_URL` resolves to. In production, Cloudflare's tunnel does terminate TLS and proxy `api.minkim26.tech` at the network edge (see [Deployment status](#deployment-status) below); there's just no request-handling layer in front of the API itself.
 
 ## Request flow: a typical authenticated request
 
@@ -76,7 +76,7 @@ See [avatar-upload-pipeline.md](avatar-upload-pipeline.md) for the full walkthro
 
 Both live in `lib/redis.ts`, `lib/cache.ts`, and `lib/rateLimit.ts`.
 
-- **Rate limited** (`express-rate-limit` + `rate-limit-redis`, so limits are shared across all `api` instances rather than per-process, keyed by authenticated user ID): `POST /avatar` (20 requests / hour), `POST /swipes` (200 requests / hour), and writes to `/watchlist` and `/reviews` (100 requests / hour each).
+- **Rate limited** (`express-rate-limit` + `rate-limit-redis`, so limits are shared across all `api` instances rather than per-process, keyed by authenticated user ID): `POST /avatar` (20 requests / hour), `POST /swipes` (200 requests / hour), writes to `/watchlist` and `/reviews` (100 requests / hour each), and every `/anilist` route (300 requests / minute).
 - **Cached, read-through, no invalidation needed**: `GET /quotes/random` and `GET /titles/random` cache the full seeded list for 1 hour — the random pick still happens per-request against the cached list. There's no write path for these tables at runtime, so there's nothing to invalidate.
 - **Cached with explicit invalidation**: `GET /users/me` and `GET /preferences/me` (5 min TTL as a safety net). Every endpoint that mutates a field either response includes explicitly busts the corresponding key: `POST /avatar` invalidates the user cache; `PUT /preferences/me` invalidates the preferences cache. Notably, **`consumer.ts` also invalidates the user cache** after it writes `avatarThumbnailUrl` — that field is a different process than the one that populated the cache, so without this the frontend could see a stale cached response even after the thumbnail finishes generating.
 
@@ -101,9 +101,11 @@ Primary data lives in Postgres via Prisma, not Supabase's hosted Postgres. Auth 
 
 ## CI
 
-`.github/workflows/ci.yml` runs three jobs on every push/PR to `main`: `frontend` (lint, build, Vitest), `backend` (type-check, migrate+seed, Vitest against real Postgres/Redis/RabbitMQ service containers), and `e2e` (starts the real Express API against the same kind of service containers, then runs the Playwright suite against a dedicated dev server on `:5174`). No job deploys anywhere — it's build/test verification only.
+`.github/workflows/ci.yml` runs three jobs on every push/PR to `main`: `frontend` (lint, build, Vitest), `backend` (type-check, migrate+seed, Vitest against real Postgres/Redis/RabbitMQ service containers), and `e2e` (starts the real Express API against the same kind of service containers, then runs the Playwright suite against a dedicated dev server on `:5174`). In `e2e`, the backend talks to a mock AniList (`anime-verse-backend/scripts/mock-anilist.ts`) instead of the real API. No job deploys anywhere — it's build/test verification only.
 
 A fourth workflow, `.github/workflows/update-e2e-snapshots.yml`, is `workflow_dispatch`-only (manual trigger, never runs on push/PR). It regenerates the Linux Playwright visual-regression baselines and opens a PR with the diff — see `CLAUDE.md`'s "UI Change Workflow" section.
+
+A fifth, `.github/workflows/anilist-smoke.yml`, runs nightly and on manual dispatch. It runs the backend's real AniList queries against the live API and fails when AniList changes its responses. It isn't a PR check.
 
 ## Deployment status
 

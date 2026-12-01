@@ -2,7 +2,8 @@ import type { AnimeCacheInput } from './animeCache.ts'
 import type { AniListTag } from './tagVector.ts'
 import { blockUpstream, takeUpstreamSlot } from './anilistBudget.ts'
 
-const ANILIST_API_URL = 'https://graphql.anilist.co'
+// CI's e2e job points this at scripts/mock-anilist.ts so the suite doesn't depend on AniList.
+const ANILIST_API_URL = process.env.ANILIST_API_URL ?? 'https://graphql.anilist.co'
 
 const MEDIA_BY_ID_QUERY = `
     query ($id: Int) {
@@ -18,11 +19,7 @@ const MEDIA_BY_ID_QUERY = `
     }
 `
 
-/*
- * Kept in sync by hand with MEDIA_LIST_QUERY in the frontend's
- * src/services/anilist.ts (separate npm packages, nothing to import across).
- * Backs the /anilist proxy's search and deck endpoints.
- */
+// Backs the /anilist proxy's search and deck endpoints.
 const MEDIA_LIST_QUERY = `
     query (
         $page: Int
@@ -248,10 +245,10 @@ export async function fetchMediaDetail(id: number): Promise<AniListMediaDetail> 
 
 /*
  * fetchAnimeById — server-side caller for the anime-cache verification
- * worker (consumer.ts). Deliberately duplicates src/services/anilist.ts's
- * title/posterUrl/synopsis/isAdult derivation (frontend and backend are
- * separate npm packages, nothing to import across) so a "verified" row
- * matches what a fresh client-side fetch would have produced.
+ * worker (consumer.ts). Derives title/posterUrl/synopsis/isAdult the way the
+ * frontend does when it posts a swipe (src/services/anilist.ts's animeTitle
+ * and animeSynopsis; separate npm packages, nothing to import across), so a
+ * "verified" row matches what a swipe would have cached.
  *
  * Throws on any failure — HTTP error, GraphQL error, or a missing Media
  * (the anime was removed from AniList) — so the caller (consumer.ts's

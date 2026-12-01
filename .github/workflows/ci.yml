@@ -145,6 +145,9 @@ jobs:
       SUPABASE_KEY: fake-key
       PORT: 8000
       ADMIN_CRON_SECRET: ci-test-admin-cron-secret-not-for-production-use
+      # The backend talks to scripts/mock-anilist.ts, not AniList, so a slow or
+      # rate-limited AniList can't fail this job. anilist-smoke.yml covers the real API.
+      ANILIST_API_URL: http://localhost:4010
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -155,11 +158,17 @@ jobs:
             package-lock.json
             anime-verse-backend/package-lock.json
 
+      # Any request that still reaches AniList (from the backend or the browser)
+      # now fails, so the job can't pass by quietly using the real API.
+      - name: Block AniList
+        run: echo "0.0.0.0 graphql.anilist.co anilist.co s4.anilist.co" | sudo tee -a /etc/hosts
+
       - name: Install and start backend
         working-directory: anime-verse-backend
         run: |
           npm ci
           npm run initdb
+          npx tsx scripts/mock-anilist.ts > /tmp/mock-anilist.log 2>&1 &
           npm start > /tmp/backend.log 2>&1 &
           for i in $(seq 1 30); do curl -sf http://localhost:8000/health && break; sleep 1; done
           curl -sf http://localhost:8000/health || { echo "backend never became healthy"; cat /tmp/backend.log; exit 1; }

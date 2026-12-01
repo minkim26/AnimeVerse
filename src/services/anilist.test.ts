@@ -73,7 +73,9 @@ function mockProxy(body: unknown, status = 200) {
 function lastRequest(fetchMock: ReturnType<typeof vi.fn>) {
   const [url, init] = fetchMock.mock.calls[0] as [string, { headers: Record<string, string> }]
   const parsed = new URL(url, 'http://placeholder')
-  return { path: parsed.pathname, query: parsed.searchParams, headers: init.headers }
+  // Drop whatever VITE_API_URL contributed (a host locally, the literal "undefined" in CI).
+  const path = parsed.pathname.slice(parsed.pathname.indexOf('/anilist'))
+  return { path, query: parsed.searchParams, headers: init.headers }
 }
 
 describe('requests to the proxy', () => {

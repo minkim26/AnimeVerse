@@ -25,6 +25,13 @@ describe('CORS', () => {
         expect(res.headers['access-control-allow-origin']).toBeUndefined()
     })
 
+    it('lets the frontend read Retry-After and X-Cache across origins', async () => {
+        const res = await request(app).get('/health').set('Origin', allowedOrigins[0]!)
+
+        const exposed = String(res.headers['access-control-expose-headers']).split(',').map((h) => h.trim().toLowerCase())
+        expect(exposed).toEqual(expect.arrayContaining(['retry-after', 'x-cache']))
+    })
+
     it('allows each configured frontend origin, trimming whitespace after commas', async () => {
         for (const origin of allowedOrigins) {
             const res = await request(app).get('/health').set('Origin', origin)

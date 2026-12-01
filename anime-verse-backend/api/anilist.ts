@@ -1,7 +1,8 @@
 import { Router, type Response } from 'express'
 
 import { requireAuth } from '../lib/auth.ts'
-import { getOrSetJSON } from '../lib/cache.ts'
+import { cachedUpstream } from '../lib/anilistCache.ts'
+import { anilistLimiter } from '../lib/rateLimit.ts'
 import { ANILIST_MAX_PAGE, AniListDeckQuery, AniListMediaParams, AniListSearchQuery } from '../lib/zod.ts'
 import {
     AniListNotFoundError,
@@ -14,12 +15,22 @@ import {
 
 const router = Router()
 
+// Per-user limit first, so one account can't spend the shared AniList budget on its own.
+router.use(requireAuth, anilistLimiter)
+
 const SEARCH_PER_PAGE = 24
 const DECK_PER_PAGE = 50
 
-const SEARCH_TTL_SECONDS = 10 * 60
-const DECK_TTL_SECONDS = 60 * 60
-const MEDIA_TTL_SECONDS = 24 * 60 * 60
+const HOUR = 60 * 60
+const DAY = 24 * HOUR
+
+// freshSeconds: how long before a refresh is attempted. keepSeconds: how long the
+// entry survives as a stale fallback. Deck pages are a fixed set (20 pages x 2
+// adult settings), so they can be kept a week; search text and media ids are
+// free-form, so their fallbacks are short to bound Redis memory.
+const SEARCH_TIMES = { freshSeconds: 10 * 60, keepSeconds: HOUR }
+const DECK_TIMES = { freshSeconds: HOUR, keepSeconds: 7 * DAY }
+const MEDIA_TIMES = { freshSeconds: DAY, keepSeconds: 2 * DAY }
 
 // Same labels the frontend's BROWSE_SORTS maps to; Shuffle is handled separately.
 const SORT_TO_ANILIST = {
@@ -47,17 +58,23 @@ function randomPage(): number {
 /*
  * The key is the operation plus its normalized params, built field-by-field
  * in a fixed order, so equivalent requests (e.g. the same genres in a
- * different order) share one entry. Params are already validated and
- * bounded by the Zod allowlist, so the key space can't be inflated.
+ * different order) share one entry. Params are validated by the Zod
+ * allowlist, but search text and media ids are still free-form, so the key
+ * space is bounded only by the upstream budget (see the keepSeconds notes
+ * above), not by the schema.
+ *
+ * v2: entries are stored as { value, freshUntil } (see lib/anilistCache.ts),
+ * a different shape from the bare values the first version wrote. Bump this
+ * if that shape changes again, so old entries are ignored instead of misread.
  */
 function cacheKey(operation: string, params: object): string {
-    return `cache:anilist:${operation}:${JSON.stringify(params)}`
+    return `cache:anilist:v2:${operation}:${JSON.stringify(params)}`
 }
 
 /*
  * Maps AniList failures to HTTP responses; anything else (a Redis failure,
- * a bug) is rethrown for app.ts's 500 handler. Nothing is cached on failure
- * because getOrSetJSON only writes after its fetcher resolves.
+ * a bug) is rethrown for app.ts's 500 handler. By the time an error gets
+ * here, lib/anilistCache.ts has already tried to serve an expired copy.
  */
 async function respondWithUpstreamErrors(res: Response, run: () => Promise<void>): Promise<void> {
     try {
@@ -80,7 +97,7 @@ async function respondWithUpstreamErrors(res: Response, run: () => Promise<void>
 // One cached, randomly chosen page of the popularity-sorted pool; shared by /deck and /random.
 function fetchRandomDeckPage(showAdultContent: boolean) {
     const page = randomPage()
-    return getOrSetJSON(cacheKey('deck', { page, adult: showAdultContent }), DECK_TTL_SECONDS, () =>
+    return cachedUpstream(cacheKey('deck', { page, adult: showAdultContent }), DECK_TIMES, () =>
         fetchMediaPage({
             page,
             perPage: DECK_PER_PAGE,
@@ -107,6 +124,10 @@ function fetchRandomDeckPage(showAdultContent: boolean) {
  *     responses:
  *       200:
  *         description: OK
+ *         headers:
+ *           X-Cache:
+ *             description: HIT (fresh cache), MISS (fetched from AniList), or STALE (an expired copy, served because AniList failed or the shared request budget is spent)
+ *             schema: { type: string, enum: [HIT, MISS, STALE] }
  *         content:
  *           application/json:
  *             schema:
@@ -119,11 +140,11 @@ function fetchRandomDeckPage(showAdultContent: boolean) {
  *       401:
  *         description: Missing or invalid token
  *       429:
- *         description: AniList rate limit reached (Retry-After passed through)
+ *         description: AniList rate limit reached, or this API's shared AniList request budget is spent, and no expired copy exists. Retry-After is in seconds.
  *       502:
  *         description: AniList failed or returned an error
  */
-router.get('/search', requireAuth, async (req, res) => {
+router.get('/search', async (req, res) => {
     const query = AniListSearchQuery.parse(req.query)
     const page = query.sort === 'Shuffle' ? randomPage() : query.page
     const sort = query.sort === 'Shuffle' ? 'POPULARITY_DESC' : SORT_TO_ANILIST[query.sort]
@@ -140,13 +161,16 @@ router.get('/search', requireAuth, async (req, res) => {
     }
 
     await respondWithUpstreamErrors(res, async () => {
-        const { media, hasNextPage } = await getOrSetJSON(
+        const { value, status } = await cachedUpstream(
             cacheKey('search', { page, sort: variables.sort, genres, q: query.q, adult: query.showAdultContent }),
-            SEARCH_TTL_SECONDS,
+            SEARCH_TIMES,
             () => fetchMediaPage(variables)
         )
         // Past the page cap the next request would be a 400, so don't offer one.
-        res.status(200).send({ anime: media, hasNextPage: hasNextPage && page < ANILIST_MAX_PAGE })
+        res.set('X-Cache', status).status(200).send({
+            anime: value.media,
+            hasNextPage: value.hasNextPage && page < ANILIST_MAX_PAGE
+        })
     })
 })
 
@@ -163,6 +187,10 @@ router.get('/search', requireAuth, async (req, res) => {
  *     responses:
  *       200:
  *         description: OK
+ *         headers:
+ *           X-Cache:
+ *             description: HIT (fresh cache), MISS (fetched from AniList), or STALE (an expired copy, served because AniList failed or the shared request budget is spent)
+ *             schema: { type: string, enum: [HIT, MISS, STALE] }
  *         content:
  *           application/json:
  *             schema:
@@ -174,16 +202,16 @@ router.get('/search', requireAuth, async (req, res) => {
  *       401:
  *         description: Missing or invalid token
  *       429:
- *         description: AniList rate limit reached (Retry-After passed through)
+ *         description: AniList rate limit reached, or this API's shared AniList request budget is spent, and no expired copy exists. Retry-After is in seconds.
  *       502:
  *         description: AniList failed or returned an error
  */
-router.get('/deck', requireAuth, async (req, res) => {
+router.get('/deck', async (req, res) => {
     const { showAdultContent } = AniListDeckQuery.parse(req.query)
 
     await respondWithUpstreamErrors(res, async () => {
-        const { media } = await fetchRandomDeckPage(showAdultContent)
-        res.status(200).send({ anime: media })
+        const { value, status } = await fetchRandomDeckPage(showAdultContent)
+        res.set('X-Cache', status).status(200).send({ anime: value.media })
     })
 })
 
@@ -200,6 +228,10 @@ router.get('/deck', requireAuth, async (req, res) => {
  *     responses:
  *       200:
  *         description: OK
+ *         headers:
+ *           X-Cache:
+ *             description: HIT (fresh cache), MISS (fetched from AniList), or STALE (an expired copy, served because AniList failed or the shared request budget is spent)
+ *             schema: { type: string, enum: [HIT, MISS, STALE] }
  *         content:
  *           application/json:
  *             schema:
@@ -213,21 +245,21 @@ router.get('/deck', requireAuth, async (req, res) => {
  *       404:
  *         description: The sampled page was empty
  *       429:
- *         description: AniList rate limit reached (Retry-After passed through)
+ *         description: AniList rate limit reached, or this API's shared AniList request budget is spent, and no expired copy exists. Retry-After is in seconds.
  *       502:
  *         description: AniList failed or returned an error
  */
-router.get('/random', requireAuth, async (req, res) => {
+router.get('/random', async (req, res) => {
     const { showAdultContent } = AniListDeckQuery.parse(req.query)
 
     await respondWithUpstreamErrors(res, async () => {
-        const { media } = await fetchRandomDeckPage(showAdultContent)
-        const anime = media[Math.floor(Math.random() * media.length)]
+        const { value, status } = await fetchRandomDeckPage(showAdultContent)
+        const anime = value.media[Math.floor(Math.random() * value.media.length)]
         if (!anime) {
             res.status(404).send({ error: 'Anime not found' })
             return
         }
-        res.status(200).send({ anime })
+        res.set('X-Cache', status).status(200).send({ anime })
     })
 })
 
@@ -244,6 +276,10 @@ router.get('/random', requireAuth, async (req, res) => {
  *     responses:
  *       200:
  *         description: OK
+ *         headers:
+ *           X-Cache:
+ *             description: HIT (fresh cache), MISS (fetched from AniList), or STALE (an expired copy, served because AniList failed or the shared request budget is spent)
+ *             schema: { type: string, enum: [HIT, MISS, STALE] }
  *         content:
  *           application/json:
  *             schema:
@@ -257,16 +293,16 @@ router.get('/random', requireAuth, async (req, res) => {
  *       404:
  *         description: AniList has no such anime
  *       429:
- *         description: AniList rate limit reached (Retry-After passed through)
+ *         description: AniList rate limit reached, or this API's shared AniList request budget is spent, and no expired copy exists. Retry-After is in seconds.
  *       502:
  *         description: AniList failed or returned an error
  */
-router.get('/media/:id', requireAuth, async (req, res) => {
+router.get('/media/:id', async (req, res) => {
     const { id } = AniListMediaParams.parse(req.params)
 
     await respondWithUpstreamErrors(res, async () => {
-        const anime = await getOrSetJSON(cacheKey('media', { id }), MEDIA_TTL_SECONDS, () => fetchMediaDetail(id))
-        res.status(200).send({ anime })
+        const { value, status } = await cachedUpstream(cacheKey('media', { id }), MEDIA_TIMES, () => fetchMediaDetail(id))
+        res.set('X-Cache', status).status(200).send({ anime: value })
     })
 })
 

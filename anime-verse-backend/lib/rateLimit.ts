@@ -53,6 +53,21 @@ export const swipesLimiter = rateLimit({
 })
 
 /*
+ * anilistLimiter caps /anilist requests per authenticated user. Cache hits
+ * cost AniList nothing, so the limit is generous; it exists so one account
+ * can't use up the shared upstream budget (lib/anilistBudget.ts) by itself
+ * with a stream of distinct searches. Runs after requireAuth.
+ */
+export const anilistLimiter = rateLimit({
+    windowMs: MINUTE,
+    limit: 300,
+    standardHeaders: true,
+    legacyHeaders: false,
+    store: makeStore('rl:anilist:'),
+    keyGenerator: perUserKey
+})
+
+/*
  * watchlistLimiter and reviewsLimiter cap writes to each collection per
  * authenticated user. Unlike swipes (a rapid-fire onboarding action),
  * adding to a watchlist or writing a review is a deliberate, low-frequency

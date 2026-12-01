@@ -4,7 +4,22 @@ import request from 'supertest'
 import type { Express } from 'express'
 
 import prisma from '../lib/prisma.ts'
+import redis from '../lib/redis.ts'
 import { EMAIL_CLAIM, EMAIL_VERIFIED_CLAIM } from '../lib/auth.ts'
+
+/*
+ * resetAniListState — clears everything the AniList proxy keeps in Redis
+ * (cached responses, the shared upstream budget and its "blocked" flag, and
+ * the per-user limiter). The budget is global and lasts a minute, so any
+ * test file that can reach AniList calls this first or it inherits whatever
+ * the previous file spent.
+ */
+export async function resetAniListState(): Promise<void> {
+    for (const pattern of ['cache:anilist:*', 'ratelimit:anilist:*', 'rl:anilist:*']) {
+        const keys = await redis.keys(pattern)
+        if (keys.length > 0) await redis.del(keys)
+    }
+}
 
 export interface TestUser {
     id: number

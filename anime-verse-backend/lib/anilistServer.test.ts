@@ -1,6 +1,9 @@
-import { describe, it, expect, vi, afterEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
-import { fetchAnimeById } from './anilistServer.ts'
+import redis from './redis.ts'
+import { UPSTREAM_BUDGET_PER_MINUTE } from './anilistBudget.ts'
+import { AniListRateLimitError, fetchAnimeById, fetchMediaPage } from './anilistServer.ts'
+import { resetAniListState } from '../test/helpers.ts'
 
 function mockAniListResponse(body: unknown, status = 200): void {
     vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce({
@@ -10,9 +13,59 @@ function mockAniListResponse(body: unknown, status = 200): void {
     } as Response)
 }
 
-describe('fetchAnimeById', () => {
-    afterEach(() => {
+// Fills the shared budget with entries whose oldest slot frees up in about `msUntilFree`.
+async function fillBudget(msUntilFree: number): Promise<void> {
+    const [seconds, micros] = (await redis.sendCommand(['TIME'])) as string[]
+    const now = Number(seconds) * 1000 + Math.floor(Number(micros) / 1000)
+    for (let i = 0; i < UPSTREAM_BUDGET_PER_MINUTE; i++) {
+        await redis.zAdd('ratelimit:anilist:window', { score: now - 60_000 + msUntilFree + i, value: `fill-${i}` })
+    }
+}
+
+describe('upstream budget', () => {
+    beforeEach(resetAniListState)
+
+    afterEach(async () => {
         vi.restoreAllMocks()
+        await resetAniListState()
+    })
+
+    it('makes a request that does not wait fail fast when the budget is spent', async () => {
+        const spy = vi.spyOn(globalThis, 'fetch')
+        await fillBudget(30_000)
+
+        await expect(fetchMediaPage({ page: 1, perPage: 1 })).rejects.toBeInstanceOf(AniListRateLimitError)
+        expect(spy).not.toHaveBeenCalled()
+    })
+
+    it('makes the verification worker wait for a free slot instead of failing', async () => {
+        mockAniListResponse({
+            data: { Media: { id: 8, title: { english: 'Waited', romaji: null }, coverImage: {}, description: '', genres: [], tags: [], isAdult: false } }
+        })
+        await fillBudget(1_000)
+
+        const startedAt = Date.now()
+        const result = await fetchAnimeById(8)
+
+        expect(result.title).toBe('Waited')
+        expect(Date.now() - startedAt).toBeGreaterThanOrEqual(800)
+    })
+
+    it('gives up waiting after a bounded time so the message can go to the DLQ', async () => {
+        const spy = vi.spyOn(globalThis, 'fetch')
+        await fillBudget(120_000)
+
+        await expect(fetchAnimeById(9)).rejects.toBeInstanceOf(AniListRateLimitError)
+        expect(spy).not.toHaveBeenCalled()
+    })
+})
+
+describe('fetchAnimeById', () => {
+    beforeEach(resetAniListState)
+
+    afterEach(async () => {
+        vi.restoreAllMocks()
+        await resetAniListState()
     })
 
     it('strips HTML from the description and prefers the English title', async () => {

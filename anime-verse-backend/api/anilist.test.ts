@@ -1,9 +1,10 @@
-import { describe, it, expect, vi, beforeAll, afterAll, afterEach } from 'vitest'
+import { describe, it, expect, vi, beforeAll, beforeEach, afterAll, afterEach } from 'vitest'
 import request from 'supertest'
 
 import app from '../app.ts'
 import redis from '../lib/redis.ts'
-import { createTestUser, type TestUser } from '../test/helpers.ts'
+import { UPSTREAM_BUDGET_PER_MINUTE, takeUpstreamSlot } from '../lib/anilistBudget.ts'
+import { createTestUser, resetAniListState, type TestUser } from '../test/helpers.ts'
 
 function upstreamResponse(body: unknown, status = 200, headers: Record<string, string> = {}): Response {
     return {
@@ -40,9 +41,18 @@ function sentGraphQL(spy: ReturnType<typeof mockUpstream>, call = 0): { query: s
     return JSON.parse(init.body as string)
 }
 
-async function clearAniListCache(): Promise<void> {
-    const keys = await redis.keys('cache:anilist:*')
-    if (keys.length > 0) await redis.del(keys)
+// Spends the whole shared upstream budget, so the next AniList call is refused.
+async function exhaustBudget(): Promise<void> {
+    for (let i = 0; i < UPSTREAM_BUDGET_PER_MINUTE + 1; i++) await takeUpstreamSlot()
+}
+
+// Marks every cached response as past its fresh period (still stored, so still servable as stale).
+async function expireCachedResponses(): Promise<void> {
+    for (const key of await redis.keys('cache:anilist:v2:*')) {
+        const entry = JSON.parse((await redis.get(key))!)
+        entry.freshUntil = 0
+        await redis.set(key, JSON.stringify(entry), { EX: 3600 })
+    }
 }
 
 describe('/anilist proxy', () => {
@@ -56,9 +66,11 @@ describe('/anilist proxy', () => {
         await user.cleanup()
     })
 
+    beforeEach(resetAniListState)
+
     afterEach(async () => {
         vi.restoreAllMocks()
-        await clearAniListCache()
+        await resetAniListState()
     })
 
     const get = (path: string) => request(app).get(path).set('Authorization', `Bearer ${user.token}`)
@@ -329,6 +341,182 @@ describe('/anilist proxy', () => {
 
             expect(res.status).toBe(429)
             expect(res.headers['retry-after']).toBe('42')
+        })
+    })
+
+    describe('X-Cache and per-user limit', () => {
+        it('reports MISS on the first request and HIT on the second', async () => {
+            mockUpstream(upstreamResponse(pageBody([1])))
+
+            const first = await get('/anilist/search?q=x-cache')
+            const second = await get('/anilist/search?q=x-cache')
+
+            expect(first.headers['x-cache']).toBe('MISS')
+            expect(second.headers['x-cache']).toBe('HIT')
+        })
+
+        it('applies a per-user rate limit', async () => {
+            mockUpstream(upstreamResponse(pageBody([1])))
+
+            const res = await get('/anilist/search?q=limiter')
+
+            expect(res.headers['ratelimit-limit']).toBe('300')
+        })
+    })
+
+    describe('request coalescing', () => {
+        const slowUpstream = (response: Response) =>
+            vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
+                await new Promise((resolve) => setTimeout(resolve, 100))
+                return response
+            })
+
+        it('makes one AniList call for 10 concurrent identical misses', async () => {
+            const spy = slowUpstream(upstreamResponse(pageBody([1, 2])))
+
+            const responses = await Promise.all(Array.from({ length: 10 }, () => get('/anilist/search?q=coalesce')))
+
+            expect(responses.map((r) => r.status)).toEqual(Array(10).fill(200))
+            expect(spy).toHaveBeenCalledTimes(1)
+        })
+
+        it('does not let one failed shared request poison the next one', async () => {
+            const spy = slowUpstream(upstreamResponse({}, 500))
+
+            const failed = await Promise.all(Array.from({ length: 3 }, () => get('/anilist/search?q=coalesce-fail')))
+            spy.mockResolvedValue(upstreamResponse(pageBody([1])))
+            const recovered = await get('/anilist/search?q=coalesce-fail')
+
+            expect(failed.map((r) => r.status)).toEqual([502, 502, 502])
+            expect(recovered.status).toBe(200)
+        })
+    })
+
+    describe('stale data', () => {
+        it.each([
+            ['a 429', () => upstreamResponse({}, 429, { 'Retry-After': '30' })],
+            ['a 5xx', () => upstreamResponse({}, 503)],
+            ['a GraphQL error', () => upstreamResponse({ errors: [{ message: 'boom' }], data: null })]
+        ])('serves the expired copy with X-Cache: STALE when AniList answers with %s', async (_label, failure) => {
+            const spy = mockUpstream(upstreamResponse(pageBody([1, 2])))
+            const first = await get('/anilist/search?q=stale')
+            await expireCachedResponses()
+            spy.mockResolvedValue(failure())
+
+            const second = await get('/anilist/search?q=stale')
+
+            expect(second.status).toBe(200)
+            expect(second.headers['x-cache']).toBe('STALE')
+            expect(second.body).toEqual(first.body)
+            expect(spy).toHaveBeenCalledTimes(2)
+        })
+
+        it('serves the expired copy when the network call itself fails', async () => {
+            const spy = mockUpstream(upstreamResponse(pageBody([1])))
+            await get('/anilist/search?q=stale-network')
+            await expireCachedResponses()
+            spy.mockRejectedValue(new TypeError('fetch failed'))
+
+            const res = await get('/anilist/search?q=stale-network')
+
+            expect(res.headers['x-cache']).toBe('STALE')
+        })
+
+        it('serves the expired copy without calling AniList when the budget is spent', async () => {
+            const spy = mockUpstream(upstreamResponse(pageBody([1])))
+            await get('/anilist/search?q=stale-budget')
+            await expireCachedResponses()
+            await exhaustBudget()
+
+            const res = await get('/anilist/search?q=stale-budget')
+
+            expect(res.status).toBe(200)
+            expect(res.headers['x-cache']).toBe('STALE')
+            expect(spy).toHaveBeenCalledTimes(1)
+        })
+
+        it('keeps free-form search entries for an hour only, to bound Redis memory', async () => {
+            mockUpstream(upstreamResponse(pageBody([1])))
+            await get('/anilist/search?q=retention')
+
+            const [key] = await redis.keys('cache:anilist:v2:search:*')
+            const ttl = await redis.ttl(key!)
+
+            expect(ttl).toBeGreaterThan(3_000)
+            expect(ttl).toBeLessThanOrEqual(3_600)
+        })
+
+        it('refreshes an expired copy normally when AniList is healthy', async () => {
+            const spy = mockUpstream(upstreamResponse(pageBody([1])))
+            await get('/anilist/search?q=refresh')
+            await expireCachedResponses()
+
+            const res = await get('/anilist/search?q=refresh')
+
+            expect(res.headers['x-cache']).toBe('MISS')
+            expect(spy).toHaveBeenCalledTimes(2)
+        })
+
+        it('does not serve a stale copy of an anime AniList says does not exist', async () => {
+            const spy = mockUpstream(upstreamResponse({ data: { Media: mediaItem(9) } }))
+            await get('/anilist/media/9')
+            await expireCachedResponses()
+            spy.mockResolvedValue(upstreamResponse({ data: { Media: null } }, 404))
+
+            const res = await get('/anilist/media/9')
+
+            expect(res.status).toBe(404)
+        })
+    })
+
+    describe('upstream budget and Retry-After', () => {
+        it('returns 429 with a whole-second Retry-After and no AniList call when the budget is spent and nothing is cached', async () => {
+            const spy = mockUpstream(upstreamResponse(pageBody([1])))
+            await exhaustBudget()
+
+            const res = await get('/anilist/search?q=budget-spent')
+
+            expect(res.status).toBe(429)
+            expect(res.headers['retry-after']).toMatch(/^\d+$/)
+            expect(Number(res.headers['retry-after'])).toBeGreaterThanOrEqual(1)
+            expect(Number(res.headers['retry-after'])).toBeLessThanOrEqual(60)
+            expect(spy).not.toHaveBeenCalled()
+        })
+
+        it('stops calling AniList while it has asked us to wait', async () => {
+            const spy = mockUpstream(upstreamResponse({}, 429, { 'Retry-After': '30' }))
+
+            const first = await get('/anilist/search?q=blocked-a')
+            const second = await get('/anilist/search?q=blocked-b')
+
+            expect(first.status).toBe(429)
+            expect(second.status).toBe(429)
+            expect(Number(second.headers['retry-after'])).toBeLessThanOrEqual(30)
+            expect(spy).toHaveBeenCalledTimes(1)
+        })
+
+        it('still backs off when Retry-After is missing or unusable', async () => {
+            const spy = mockUpstream(upstreamResponse({}, 429, { 'Retry-After': 'soon' }))
+
+            const first = await get('/anilist/search?q=bad-header-a')
+            const second = await get('/anilist/search?q=bad-header-b')
+
+            expect(first.headers['retry-after']).toBe('60')
+            expect(second.status).toBe(429)
+            expect(spy).toHaveBeenCalledTimes(1)
+        })
+
+        it('never sends more than the budget to AniList in a burst of distinct requests', async () => {
+            const spy = mockUpstream(upstreamResponse(pageBody([1])))
+
+            const responses = await Promise.all(
+                Array.from({ length: UPSTREAM_BUDGET_PER_MINUTE + 10 }, (_, i) => get(`/anilist/search?q=burst-${i}`))
+            )
+
+            expect(spy.mock.calls.length).toBeLessThanOrEqual(UPSTREAM_BUDGET_PER_MINUTE)
+            expect(responses.filter((r) => r.status === 429)).toHaveLength(
+                UPSTREAM_BUDGET_PER_MINUTE + 10 - spy.mock.calls.length
+            )
         })
     })
 })

@@ -24,7 +24,13 @@ const app = express()
 app.set('trust proxy', 1)
 
 app.use(morgan('dev'))
-app.use(cors({ origin: process.env.FRONTEND_URL.split(',').map((origin) => origin.trim()).filter(Boolean) }))
+// exposedHeaders: a cross-origin page can only read the CORS-safelisted response headers unless listed here.
+app.use(
+    cors({
+        origin: process.env.FRONTEND_URL.split(',').map((origin) => origin.trim()).filter(Boolean),
+        exposedHeaders: ['Retry-After', 'X-Cache']
+    })
+)
 app.use(express.json())
 app.use((req, res, next) => {
     res.set('X-Content-Type-Options', 'nosniff')

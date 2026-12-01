@@ -249,6 +249,43 @@ describe('/anilist proxy', () => {
     })
 
     describe('upstream failures', () => {
+        it('returns 404 for a nonexistent id when AniList answers with HTTP 404 (its real behavior)', async () => {
+            // Captured from live AniList: HTTP 404 with an errors array and data.Media null.
+            const spy = mockUpstream(
+                upstreamResponse({ errors: [{ message: 'Not Found.', status: 404 }], data: { Media: null } }, 404)
+            )
+
+            const first = await get('/anilist/media/2000000000')
+            const second = await get('/anilist/media/2000000000')
+
+            expect(first.status).toBe(404)
+            expect(second.status).toBe(404)
+            expect(spy).toHaveBeenCalledTimes(2)
+        })
+
+        it('still returns 502 for an upstream 404 on search, where it does not mean "not found"', async () => {
+            mockUpstream(upstreamResponse({}, 404))
+
+            const res = await get('/anilist/search?q=search-404')
+
+            expect(res.status).toBe(502)
+        })
+
+        it('returns 502 when the response body cannot be read as JSON', async () => {
+            mockUpstream({
+                ok: true,
+                status: 200,
+                headers: { get: () => null },
+                json: async () => {
+                    throw new SyntaxError('Unexpected end of JSON input')
+                }
+            } as unknown as Response)
+
+            const res = await get('/anilist/search?q=truncated-body')
+
+            expect(res.status).toBe(502)
+        })
+
         it('returns 502 on an upstream 5xx and does not cache it', async () => {
             const spy = vi
                 .spyOn(globalThis, 'fetch')

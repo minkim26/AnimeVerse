@@ -156,7 +156,7 @@ function stripSynopsisHtml(description: string | null): string {
  * return a half-answer; GraphQL reports query-level failures as a 200 with
  * an `errors` array, so response.ok alone isn't enough.
  */
-async function anilistRequest<T>(query: string, variables: object): Promise<T> {
+async function anilistRequest<T>(query: string, variables: object, notFoundId?: number): Promise<T> {
     let response: Response
     try {
         response = await fetch(ANILIST_API_URL, {
@@ -172,11 +172,18 @@ async function anilistRequest<T>(query: string, variables: object): Promise<T> {
     if (response.status === 429) {
         throw new AniListRateLimitError(response.headers.get('Retry-After'))
     }
+    // AniList answers a lookup for a nonexistent id with HTTP 404 (plus
+    // data.Media: null), not a 200, so callers that pass an id get it as "not found".
+    if (response.status === 404 && notFoundId !== undefined) throw new AniListNotFoundError(notFoundId)
     if (!response.ok) {
         throw new AniListUpstreamError(`AniList request failed: HTTP ${response.status}`)
     }
 
-    const json = (await response.json()) as { data?: T; errors?: { message: string }[] }
+    // fetch() resolves before the body is read, so a truncated body or a
+    // timeout mid-read rejects here, outside the try/catch around fetch().
+    const json = (await response.json().catch((err) => {
+        throw new AniListUpstreamError(`AniList response failed: ${err.message}`)
+    })) as { data?: T; errors?: { message: string }[] }
     if (json.errors?.length) {
         throw new AniListUpstreamError(`AniList rejected the query: ${json.errors[0]!.message}`)
     }
@@ -199,7 +206,7 @@ export async function fetchMediaPage(variables: MediaListVariables): Promise<Med
 }
 
 export async function fetchMediaDetail(id: number): Promise<AniListMediaDetail> {
-    const data = await anilistRequest<{ Media?: AniListMediaDetail | null }>(MEDIA_DETAIL_QUERY, { id })
+    const data = await anilistRequest<{ Media?: AniListMediaDetail | null }>(MEDIA_DETAIL_QUERY, { id }, id)
     if (!data.Media) {
         throw new AniListNotFoundError(id)
     }
@@ -219,7 +226,7 @@ export async function fetchMediaDetail(id: number): Promise<AniListMediaDetail> 
  * processThumbnailMessage.
  */
 export async function fetchAnimeById(id: number): Promise<Omit<AnimeCacheInput, 'id'>> {
-    const data = await anilistRequest<{ Media?: AniListMedia | null }>(MEDIA_BY_ID_QUERY, { id })
+    const data = await anilistRequest<{ Media?: AniListMedia | null }>(MEDIA_BY_ID_QUERY, { id }, id)
     const media = data.Media
     if (!media) {
         throw new AniListNotFoundError(id)

@@ -4,9 +4,13 @@ import { BrowserRouter, useNavigate } from 'react-router'
 import { Auth0Provider, type AppState } from '@auth0/auth0-react'
 import '@fontsource-variable/fraunces'
 import '@fontsource-variable/inter'
+import '@fontsource/anton'
+import '@fontsource/courier-prime/400.css'
+import '@fontsource/courier-prime/700.css'
 import './index.css'
 import App from './App.tsx'
 import Auth0SyncGate from './components/Auth0SyncGate.tsx'
+import { WatchlistProvider } from './context/WatchlistContext.tsx'
 
 // eslint-disable-next-line react-refresh/only-export-components -- main.tsx is the app entry point, not itself hot-reloaded; this wrapper only exists to give onRedirectCallback access to useNavigate().
 function Auth0ProviderWithNavigate({ children }: { children: React.ReactNode }) {
@@ -45,9 +49,11 @@ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <BrowserRouter>
       <Auth0ProviderWithNavigate>
-        <Auth0SyncGate>
-          <App />
-        </Auth0SyncGate>
+        <WatchlistProvider>
+          <Auth0SyncGate>
+            <App />
+          </Auth0SyncGate>
+        </WatchlistProvider>
       </Auth0ProviderWithNavigate>
     </BrowserRouter>
   </StrictMode>,

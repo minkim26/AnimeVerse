@@ -12,6 +12,10 @@ describe('toAniListAnime', () => {
       description: 'A synopsis.',
       genres: [],
       tags: [],
+      averageScore: null,
+      episodes: null,
+      status: null,
+      studios: { nodes: [] },
     })
   })
 

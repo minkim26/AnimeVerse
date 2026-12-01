@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useLocation } from 'react-router'
-import { Sparkles, Menu, X } from 'lucide-react'
+import { Film, Menu, X } from 'lucide-react'
 import { useAuth0 } from '@auth0/auth0-react'
 
 export default function Navbar() {
@@ -38,7 +38,7 @@ export default function Navbar() {
           to="/"
           className="flex items-center gap-2 no-underline font-display text-xl sm:text-2xl tracking-tight text-[var(--color-ink)]"
         >
-          <Sparkles size={22} strokeWidth={2} className="text-[var(--color-accent)]" />
+          <Film size={22} strokeWidth={2} className="text-[var(--color-accent)]" />
           AnimeVerse
         </Link>
 
@@ -53,6 +53,9 @@ export default function Navbar() {
               </Link>
               <Link to="/explore" className={linkClass('/explore')}>
                 Explore
+              </Link>
+              <Link to="/watchlist" className={linkClass('/watchlist')}>
+                Watchlist
               </Link>
               <Link to="/profile" className={linkClass('/profile')}>
                 Profile
@@ -94,6 +97,9 @@ export default function Navbar() {
               </Link>
               <Link to="/explore" className={mobileLinkClass('/explore')} onClick={closeMenu}>
                 Explore
+              </Link>
+              <Link to="/watchlist" className={mobileLinkClass('/watchlist')} onClick={closeMenu}>
+                Watchlist
               </Link>
               <Link to="/profile" className={mobileLinkClass('/profile')} onClick={closeMenu}>
                 Profile

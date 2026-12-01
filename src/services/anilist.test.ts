@@ -24,6 +24,10 @@ function makeAnime(overrides: Partial<AniListAnime> = {}): AniListAnime {
     description: null,
     genres: [],
     tags: [],
+    averageScore: null,
+    episodes: null,
+    status: null,
+    studios: { nodes: [] },
     ...overrides,
   }
 }

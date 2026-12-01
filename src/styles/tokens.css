@@ -66,6 +66,85 @@
   --duration-normal: 300ms;
 }
 
+/* Rental Wall — the app's incoming visual world (see PRODUCT.md and
+   .impeccable/surfaces/src-pages-home-tsx.md). Scoped to .theme-rental-wall
+   instead of overwriting :root so it cascades only to pages actually
+   rebuilt into it (currently Home, plus Navbar/Footer as its children);
+   every other page keeps the tokens above until it gets its own pass.
+   Redefining the same variable names means every existing component class
+   (.btn, .pill, .surface-card, font-display, ...) reskins for free inside
+   this scope with no component-level changes. */
+.theme-rental-wall {
+  /* Fluorescent-lit shop white, not a flat neutral: a hair of warmth plus a
+     grain overlay (below) is what reads as "worn" rather than "clean digital". */
+  --color-paper: oklch(95.5% 0.014 75);
+  --color-surface: oklch(99% 0.004 85);
+  --color-ink: oklch(18% 0.025 260);
+  --color-muted: oklch(42% 0.03 255);
+  --color-line: oklch(84% 0.014 255);
+  --color-bg: var(--color-paper);
+  --color-text: var(--color-ink);
+
+  --color-accent: oklch(60% 0.20 35);
+  --color-accent-hover: oklch(54% 0.20 35);
+  --color-secondary: oklch(56% 0.15 230);
+  --color-hero: oklch(13% 0.02 260);
+
+  --font-display: 'Anton', 'Arial Narrow Bold', sans-serif;
+  --font-mono-label: 'Courier Prime', 'Courier New', monospace;
+
+  --radius-tile: 0.5rem;
+  --radius-card: 0.375rem;
+  --radius-pill: 0.25rem;
+
+  /* Real blur, not the hard-offset/zero-blur block shadow — this isn't a
+     neobrutalist world, so depth reads as cast light, not a flat costume. */
+  --shadow-sm: 0 1px 2px oklch(18% 0.025 260 / 0.14), 0 3px 8px oklch(18% 0.025 260 / 0.10);
+  --shadow-md: 0 4px 10px oklch(18% 0.025 260 / 0.14), 0 10px 24px oklch(18% 0.025 260 / 0.12);
+  --shadow-lg: 0 8px 20px oklch(18% 0.025 260 / 0.16), 0 20px 44px oklch(18% 0.025 260 / 0.18);
+
+  position: relative;
+}
+
+/* Worn-paper grain over the fluorescent-white ground — the cheapest way to
+   turn a flat CSS color into something that reads as a physical, lived-in
+   surface instead of a clean digital fill. Fixed so it doesn't scroll/tile
+   visibly, non-interactive, low enough opacity to stay a texture, not a
+   pattern. */
+.theme-rental-wall::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.09;
+  mix-blend-mode: multiply;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* Selection and the document scrollbar (via :has, since custom properties
+   on a descendant don't reach the html element they'd otherwise theme)
+   pick up the shelf palette instead of shipping as unstyled browser chrome. */
+.theme-rental-wall ::selection {
+  background: var(--color-accent);
+  color: var(--color-paper);
+}
+
+html:has(.theme-rental-wall) {
+  scrollbar-color: oklch(60% 0.20 35) oklch(95.5% 0.014 75);
+}
+html:has(.theme-rental-wall) ::-webkit-scrollbar {
+  width: 12px;
+}
+html:has(.theme-rental-wall) ::-webkit-scrollbar-track {
+  background: oklch(95.5% 0.014 75);
+}
+html:has(.theme-rental-wall) ::-webkit-scrollbar-thumb {
+  background: oklch(18% 0.025 260);
+  border-radius: 999px;
+  border: 3px solid oklch(95.5% 0.014 75);
+}
+
 /* Note: Tailwind v4 auto-generates the `font-display` utility from the
    --font-display theme key, so components keep using className="font-display"
    for the family. Optical sizing is set once on <body> (it inherits); tight
@@ -143,6 +222,7 @@
     border: 1px solid var(--color-line);
     padding: 0.35rem 0.85rem;
   }
+
 }
 
 /* Global focus-visible ring */

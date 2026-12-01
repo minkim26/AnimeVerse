@@ -1,0 +1,251 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-09-17T00:00:00Z",
+  "title": "Design System: AnimeVerse",
+  "extensions": {
+    "colorMeta": {
+      "accent": {
+        "role": "primary",
+        "displayName": "Rental-Sticker Red",
+        "canonical": "oklch(60% 0.20 35)",
+        "tonalRamp": [
+          "oklch(15% 0.14 35)",
+          "oklch(25% 0.16 35)",
+          "oklch(35% 0.18 35)",
+          "oklch(45% 0.19 35)",
+          "oklch(55% 0.20 35)",
+          "oklch(65% 0.19 35)",
+          "oklch(80% 0.14 35)",
+          "oklch(93% 0.06 35)"
+        ]
+      },
+      "secondary": {
+        "role": "secondary",
+        "displayName": "Laminate Blue",
+        "canonical": "oklch(56% 0.15 230)",
+        "tonalRamp": [
+          "oklch(15% 0.09 230)",
+          "oklch(25% 0.11 230)",
+          "oklch(35% 0.13 230)",
+          "oklch(45% 0.14 230)",
+          "oklch(56% 0.15 230)",
+          "oklch(66% 0.13 230)",
+          "oklch(80% 0.09 230)",
+          "oklch(93% 0.04 230)"
+        ]
+      },
+      "paper": {
+        "role": "neutral",
+        "displayName": "Shop-Fluorescent White",
+        "canonical": "oklch(95.5% 0.014 75)",
+        "tonalRamp": [
+          "oklch(15% 0.02 75)",
+          "oklch(28% 0.02 75)",
+          "oklch(42% 0.02 75)",
+          "oklch(58% 0.018 75)",
+          "oklch(72% 0.016 75)",
+          "oklch(85% 0.015 75)",
+          "oklch(95.5% 0.014 75)",
+          "oklch(99% 0.006 75)"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Spine-Ink Navy",
+        "canonical": "oklch(18% 0.025 260)",
+        "tonalRamp": [
+          "oklch(8% 0.02 260)",
+          "oklch(18% 0.025 260)",
+          "oklch(30% 0.028 260)",
+          "oklch(42% 0.03 255)",
+          "oklch(56% 0.025 255)",
+          "oklch(70% 0.02 255)",
+          "oklch(84% 0.014 255)",
+          "oklch(95.5% 0.008 255)"
+        ]
+      },
+      "hero": {
+        "role": "neutral",
+        "displayName": "Backroom Black",
+        "canonical": "oklch(13% 0.02 260)",
+        "tonalRamp": [
+          "oklch(8% 0.015 260)",
+          "oklch(13% 0.02 260)",
+          "oklch(22% 0.022 260)",
+          "oklch(34% 0.024 260)",
+          "oklch(48% 0.022 260)",
+          "oklch(64% 0.018 260)",
+          "oklch(80% 0.012 260)",
+          "oklch(94% 0.006 260)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Aisle Signage",
+        "purpose": "Uppercase headline moments (row labels, plaque headings, page headings, modal title), sized per placement rather than one hero clamp."
+      },
+      "body": {
+        "displayName": "Reading Copy",
+        "purpose": "Modal synopsis and description text."
+      },
+      "label": {
+        "displayName": "Readout Mono",
+        "purpose": "Modal metadata pills (score/episode/status/studio) and genre chips."
+      }
+    },
+    "shadows": [
+      {
+        "name": "shadow-sm",
+        "value": "0 1px 2px oklch(18% 0.025 260 / 0.14), 0 3px 8px oklch(18% 0.025 260 / 0.10)",
+        "purpose": "Resting card shadow (.surface-card)."
+      },
+      {
+        "name": "shadow-md",
+        "value": "0 4px 10px oklch(18% 0.025 260 / 0.14), 0 10px 24px oklch(18% 0.025 260 / 0.12)",
+        "purpose": "Dark-card and mobile menu elevation."
+      },
+      {
+        "name": "shadow-lg",
+        "value": "0 8px 20px oklch(18% 0.025 260 / 0.16), 0 20px 44px oklch(18% 0.025 260 / 0.18)",
+        "purpose": "ShelfSign plaque shadow and the detail modal panel shadow."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease-out-expo",
+        "value": "cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "Default easing for card hover lift, button lift, transitions."
+      },
+      {
+        "name": "duration-fast",
+        "value": "150ms",
+        "purpose": "Button hover/active."
+      },
+      {
+        "name": "duration-normal",
+        "value": "300ms",
+        "purpose": "Poster card hover lift."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "sm",
+        "value": "640px"
+      },
+      {
+        "name": "md",
+        "value": "768px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Poster Card",
+      "kind": "card",
+      "refersTo": "surface-card",
+      "description": "Shared poster primitive (AnimeCard) used by Home's shelf rows and Watchlist's grid; accepts an optional onClick/layoutId pair to open the shared-element detail modal instead of its built-in tap-to-reveal-synopsis behavior.",
+      "html": "<button class=\"ds-poster-card\"><img class=\"ds-poster-card__img\" src=\"https://s4.anilist.co/file/anilistcdn/media/anime/cover/medium/default.jpg\" alt=\"\"/><h3 class=\"ds-poster-card__title\">Title Here</h3></button>",
+      "css": ".ds-poster-card { display: flex; flex-direction: column; padding: 0.75rem; background: oklch(99% 0.004 85); border: 1px solid oklch(84% 0.014 255); border-radius: 0.5rem; box-shadow: 0 1px 2px oklch(18% 0.025 260 / 0.14), 0 3px 8px oklch(18% 0.025 260 / 0.10); cursor: pointer; text-align: left; transition: transform 300ms cubic-bezier(0.16, 1, 0.3, 1); } .ds-poster-card:hover, .ds-poster-card:focus-visible { transform: translateY(-0.25rem); } .ds-poster-card__img { width: 100%; aspect-ratio: 2/3; object-fit: cover; border-radius: 0.75rem; } .ds-poster-card__title { font-family: Anton, 'Arial Narrow Bold', sans-serif; font-size: 0.875rem; font-weight: 400; margin-top: 0.75rem; color: oklch(18% 0.025 260); }"
+    },
+    {
+      "name": "Shelf Row",
+      "kind": "custom",
+      "refersTo": "shelf-row",
+      "description": "A labeled, horizontally-scrolling row of uniform Poster Cards with its own AniList query and auto-loading pagination, closing in a hairline-plus-shadow ledge.",
+      "html": "<section class=\"ds-shelf-row\"><h2 class=\"ds-shelf-row__label\">Trending Now</h2><div class=\"ds-shelf-row__track\"><div class=\"ds-shelf-row__slot\"></div><div class=\"ds-shelf-row__slot\"></div></div><div class=\"ds-shelf-row__ledge\"></div></section>",
+      "css": ".ds-shelf-row__label { font-family: Anton, 'Arial Narrow Bold', sans-serif; font-size: 1.125rem; text-transform: uppercase; color: oklch(18% 0.025 260); margin-bottom: 0.75rem; } .ds-shelf-row__track { display: flex; gap: 0.75rem; overflow-x: auto; padding-bottom: 0.5rem; } .ds-shelf-row__slot { flex-shrink: 0; width: 160px; aspect-ratio: 2/3; background: oklch(84% 0.014 255); border-radius: 0.5rem; } .ds-shelf-row__ledge { height: 0.5rem; margin-top: 0.25rem; border-bottom: 2px solid oklch(84% 0.014 255); box-shadow: 0 6px 10px -8px oklch(18% 0.025 260); }"
+    },
+    {
+      "name": "Shelf Sign",
+      "kind": "custom",
+      "refersTo": "shelf-sign",
+      "description": "Reusable ink-navy instructional plaque staged between shelf rows, with short copy pointing at a real action rather than descriptive branding copy.",
+      "html": "<a class=\"ds-shelf-sign\" href=\"#\" style=\"transform: rotate(-2deg)\"><h2 class=\"ds-shelf-sign__heading\">AnimeVerse</h2><p class=\"ds-shelf-sign__subline\">Swipe your way through the shelf.</p></a>",
+      "css": ".ds-shelf-sign { display: inline-block; background: oklch(18% 0.025 260); color: oklch(95.5% 0.014 75); padding: 1.25rem 1.5rem; border-radius: 0.375rem; box-shadow: 0 8px 20px oklch(18% 0.025 260 / 0.16), 0 20px 44px oklch(18% 0.025 260 / 0.18); text-decoration: none; } .ds-shelf-sign__heading { font-family: Anton, 'Arial Narrow Bold', sans-serif; font-size: 1.5rem; text-transform: uppercase; line-height: 0.95; margin: 0; } .ds-shelf-sign__subline { font-family: 'Courier Prime', 'Courier New', monospace; font-size: 0.875rem; margin: 0.375rem 0 0; }"
+    },
+    {
+      "name": "Detail Modal",
+      "kind": "custom",
+      "refersTo": "detail-modal",
+      "description": "Opens on a poster click via a framer-motion shared-element (layoutId) transition; shows metadata pills, genre chips, synopsis, a watchlist toggle, and a link out to the anime's AniList page.",
+      "html": "<div class=\"ds-modal-backdrop\"><div class=\"ds-modal\"><img class=\"ds-modal__poster\" src=\"https://s4.anilist.co/file/anilistcdn/media/anime/cover/medium/default.jpg\" alt=\"\"/><div class=\"ds-modal__body\"><h2 class=\"ds-modal__title\">Title Here</h2><div class=\"ds-modal__pills\"><span class=\"ds-pill\">87%</span><span class=\"ds-pill\">12 EP</span></div><button class=\"ds-btn-primary\">Add to Watchlist</button></div></div></div>",
+      "css": ".ds-modal-backdrop { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: oklch(18% 0.025 260 / 0.7); padding: 1rem; } .ds-modal { display: flex; max-width: 42rem; max-height: 85vh; overflow-y: auto; background: oklch(99% 0.004 85); border-radius: 0.375rem; box-shadow: 0 8px 20px oklch(18% 0.025 260 / 0.16), 0 20px 44px oklch(18% 0.025 260 / 0.18); } .ds-modal__poster { width: 16rem; object-fit: cover; aspect-ratio: 2/3; } .ds-modal__body { flex: 1; padding: 1.5rem; display: flex; flex-direction: column; gap: 1rem; } .ds-modal__title { font-family: Anton, 'Arial Narrow Bold', sans-serif; font-size: 1.5rem; color: oklch(18% 0.025 260); margin: 0; } .ds-modal__pills { display: flex; gap: 0.5rem; } .ds-pill { display: inline-flex; align-items: center; border-radius: 0.25rem; background: oklch(99% 0.004 85); border: 1px solid oklch(84% 0.014 255); padding: 0.35rem 0.85rem; font-family: 'Courier Prime', 'Courier New', monospace; font-size: 0.65rem; font-weight: 700; letter-spacing: 0.03em; }"
+    },
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Rental-sticker red pill CTA button.",
+      "html": "<button class=\"ds-btn-primary\">Add to Watchlist</button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; border-radius: 0.25rem; font-weight: 500; padding: 0.75rem 2rem; border: 1px solid transparent; background: oklch(60% 0.20 35); color: oklch(95.5% 0.014 75); cursor: pointer; transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1), background-color 150ms cubic-bezier(0.16, 1, 0.3, 1); } .ds-btn-primary:hover, .ds-btn-primary:focus-visible { background: oklch(54% 0.20 35); transform: translateY(-1px); } .ds-btn-primary:focus-visible { outline: 2px solid oklch(60% 0.20 35); outline-offset: 2px; }"
+    },
+    {
+      "name": "Outline Button",
+      "kind": "button",
+      "refersTo": "button-outline",
+      "description": "Transparent secondary button used alongside the primary CTA (e.g. the modal's 'View full details' link).",
+      "html": "<button class=\"ds-btn-outline\">View full details</button>",
+      "css": ".ds-btn-outline { display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; border-radius: 0.25rem; font-weight: 500; padding: 0.75rem 2rem; background: transparent; color: oklch(18% 0.025 260); border: 1px solid oklch(84% 0.014 255); cursor: pointer; transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1), background-color 150ms cubic-bezier(0.16, 1, 0.3, 1); } .ds-btn-outline:hover, .ds-btn-outline:focus-visible { background: oklch(99% 0.004 85); transform: translateY(-1px); }"
+    },
+    {
+      "name": "Navigation Bar",
+      "kind": "nav",
+      "refersTo": "nav",
+      "description": "Sticky translucent nav with the Film wordmark icon and underline-active links.",
+      "html": "<nav class=\"ds-nav\"><a class=\"ds-nav__brand\" href=\"#\"><svg width=\"22\" height=\"22\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"ds-nav__icon\"><rect x=\"2\" y=\"2\" width=\"20\" height=\"20\" rx=\"2.18\" ry=\"2.18\"/><line x1=\"7\" y1=\"2\" x2=\"7\" y2=\"22\"/><line x1=\"17\" y1=\"2\" x2=\"17\" y2=\"22\"/><line x1=\"2\" y1=\"12\" x2=\"22\" y2=\"12\"/><line x1=\"2\" y1=\"7\" x2=\"7\" y2=\"7\"/><line x1=\"2\" y1=\"17\" x2=\"7\" y2=\"17\"/><line x1=\"17\" y1=\"17\" x2=\"22\" y2=\"17\"/><line x1=\"17\" y1=\"7\" x2=\"22\" y2=\"7\"/></svg>AnimeVerse</a><a class=\"ds-nav__link ds-nav__link--active\" href=\"#\">Discover</a><a class=\"ds-nav__link\" href=\"#\">Explore</a></nav>",
+      "css": ".ds-nav { display: flex; align-items: center; justify-content: space-between; padding: 1rem 2rem; background: oklch(95.5% 0.014 75 / 0.8); backdrop-filter: blur(8px); border-bottom: 1px solid oklch(84% 0.014 255); } .ds-nav__brand { display: inline-flex; align-items: center; gap: 0.5rem; font-family: Anton, 'Arial Narrow Bold', sans-serif; font-size: 1.25rem; text-decoration: none; color: oklch(18% 0.025 260); } .ds-nav__icon { color: oklch(60% 0.20 35); } .ds-nav__link { margin-left: 1.5rem; font-size: 0.875rem; font-weight: 500; text-decoration: none; padding-bottom: 0.25rem; border-bottom: 2px solid transparent; color: oklch(42% 0.03 255); transition: color 150ms; } .ds-nav__link:hover, .ds-nav__link:focus-visible { color: oklch(18% 0.025 260); } .ds-nav__link--active { border-bottom-color: oklch(60% 0.20 35); color: oklch(18% 0.025 260); }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The VHS/LaserDisc Rental Wall",
+    "overview": "AnimeVerse's forward visual world reads as a shelved video-rental aisle, not a SaaS hero or a neon-cyberpunk anime-site cliche — both explicitly refused. Real AniList poster art fills laminated poster cards under a worn shop-fluorescent white ground with a faint grain overlay, so the surface reads as physical and lived-in rather than a clean digital fill. Condensed poster-bold display type carries hand-set video-store signage energy; a monospace readout face handles metadata. Depth is cast light (soft blurred shadows), never a flat hard-offset block shadow — this is not a neobrutalist system.\n\nThis is the app's forward direction: what new and rebuilt surfaces should adopt. Its tokens are scoped to .theme-rental-wall rather than :root, so Navbar and Footer re-theme automatically wherever they mount inside it. Two pages now render this world — Home (src/pages/Home.tsx) and Watchlist (src/pages/Watchlist.tsx, new this round) — while the rest of the app (Discover, Explore, Profile, Preferences, Login, Signup, PrivacyPolicy, NotFound) still renders the prior Bento Editorial system untouched.\n\nHome's current build is a vertical stack of labeled shelf rows — Trending Now, Top Rated, New Arrivals, and four single-genre rows (Action, Romance, Comedy, Slice of Life) — each independently querying AniList, auto-paginating further posters in as the visitor scrolls a row, and rendered as uniform-size cards rather than the mixed-size masonry wall this world shipped with earlier. Three ShelfSign plaques (ink-navy cards with short instructional copy, e.g. \"Swipe your way through the shelf\" linking to /discover) break up the stack instead of one hero banner. Clicking any poster opens AnimeDetailModal via a framer-motion shared-element (layoutId) transition — the poster visibly grows from its shelf position into a centered modal with score/episode/status/studio pills, genre chips, synopsis, a watchlist toggle, and a link out to the anime's real AniList page. Watchlist reuses the same row-of-cards-plus-modal pattern for the signed-in user's saved titles, each card carrying a small remove button.\n\nThis round replaced an earlier \"Hero Shelf Photo + Detail Passages\" composition wholesale — a full-bleed mixed-size masonry wall, four detail-passage sections reusing wall content, and a closing checkout/CTA panel with a radial glow. None of that survives in the shipped code: the user supplied a direct, prescriptive engineering spec for the shelf-row/modal/watchlist build described above and explicitly rejected the checkout panel, the detail passages, and mixed-size tiling (\"NOT a cluttered mixed-size layout\"). There is no concept-seed FORM/seed key for this round — the direction came from that spec plus clarifying-question answers, not a new visual-world workshop. Palette, type families, and radii are unchanged from the prior round; only composition and the site's feature set changed.",
+    "keyCharacteristics": [
+      "Real poster art supplies all color richness; the palette itself stays a near-neutral shop-white/ink-navy structure plus one hot accent.",
+      "Poster cards are uniform in size within a row — a deliberate reversal of the earlier mixed-size wall, which read as cluttered.",
+      "The shared-element modal morph (layoutId on the clicked poster image, shared between AnimeCard and AnimeDetailModal) is the page's one big motion moment: the poster visibly grows/moves from its shelf position into the modal.",
+      "Each shelf row ends in a \"ledge\" — a hairline border plus a soft shadow reading as a shelf lip — rather than a literal wood-grain texture, keeping the laminate/fluorescent-light material language instead of reaching for a mismatched skeuomorphic material.",
+      "Tags flatten from the app's old pill radius into a small rectangular shape ({rounded.pill}, 0.25rem) — still expressed on buttons; no dedicated tag/chip component ships in the current build."
+    ],
+    "rules": [
+      {
+        "name": "The One Hot Color Rule",
+        "body": "--color-accent (rental-sticker red) is reserved for CTAs (.btn-accent), focus rings, ::selection, the scrollbar thumb, and the active nav underline — never a body or ambient decorative fill. Its rarity is what makes a CTA read as urgent.",
+        "section": "colors"
+      },
+      {
+        "name": "The Signage, Not Body Rule",
+        "body": "Anton is reserved for large uppercase headline moments (row labels, plaque headings, page headings, the modal title). It never sets body copy or UI chrome — that stays on Inter.",
+        "section": "typography"
+      },
+      {
+        "name": "The Uniform Shelf Rule",
+        "body": "Poster cards within a row (or the Watchlist grid) are all the same size. This is a deliberate reversal of an earlier mixed-size composition in this world, which the build replaced after it read as cluttered — don't reintroduce scale-as-importance sizing into a shelf row.",
+        "section": "layout"
+      },
+      {
+        "name": "The Cast-Light Rule",
+        "body": "Shadows are always blurred, never hard-offset with zero blur — including the shelf-row ledge. This world is explicitly not neobrutalist; don't reach for a flat block shadow here.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Morph, Not the Tilt Rule",
+        "body": "The shared-element layoutId morph between a shelf poster and the detail modal is this build's one authored motion moment. It replaces rotation as the world's signature device on posters — poster cards no longer tilt.",
+        "section": "components"
+      }
+    ],
+    "dos": [
+      "Do reserve --color-accent (rental-sticker red) for CTAs, focus rings, ::selection, and active states (see The One Hot Color Rule) — never as an ambient decorative fill.",
+      "Do use blurred, cast-light shadows (--shadow-sm/md/lg) for all elevation in this scope, including the shelf-row ledge (see The Cast-Light Rule).",
+      "Do keep poster cards uniform in size within a row or grid (The Uniform Shelf Rule); don't reintroduce mixed-size, scale-as-importance tiling.",
+      "Do scope the layoutId shared-element morph to the clicked card and route both Home and Watchlist through the same AnimeDetailModal (The Morph, Not the Tilt Rule).",
+      "Do treat Rental Wall tokens as scoped to .theme-rental-wall; don't leak them onto pages still running Bento Editorial without a deliberate migration."
+    ],
+    "donts": [
+      "Don't reach for a hard-offset, zero-blur block shadow — this world is explicitly not neobrutalist (see The Cast-Light Rule).",
+      "Don't set body copy or UI chrome in Anton; it's reserved for large uppercase display moments.",
+      "Don't give poster cards a per-tile rotation or --tilt variable — that device shipped with an earlier, now-replaced composition and does not describe the current shelf. Rotation is now scoped to ShelfSign plaques only.",
+      "Don't treat the mobile horizontal-scroll shelf (overflow-x-auto, no edge fade/peek/scrollbar hint) as a finished pattern to copy elsewhere — it currently has no scroll affordance; that's a known gap, not a spec."
+    ]
+  }
+}

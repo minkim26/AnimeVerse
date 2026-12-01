@@ -6,6 +6,10 @@ export interface AniListAnime {
   genres: string[]
   tags: { name: string; rank: number }[]
   isAdult?: boolean
+  averageScore: number | null
+  episodes: number | null
+  status: string | null
+  studios: { nodes: { name: string }[] }
 }
 
 export function animeTitle(anime: AniListAnime): string {
@@ -19,6 +23,22 @@ export function animeSynopsis(anime: AniListAnime): string {
     .replace(/<[^>]+>/g, '')
     .replace(/\s+/g, ' ')
     .trim()
+}
+
+const STATUS_LABELS: Record<string, string> = {
+  RELEASING: 'Airing now',
+  FINISHED: 'Finished',
+  NOT_YET_RELEASED: 'Not yet released',
+  CANCELLED: 'Cancelled',
+  HIATUS: 'On hiatus',
+}
+
+export function animeStatus(anime: AniListAnime): string | null {
+  return anime.status ? (STATUS_LABELS[anime.status] ?? anime.status) : null
+}
+
+export function animeStudio(anime: AniListAnime): string | null {
+  return anime.studios.nodes[0]?.name ?? null
 }
 
 const ANILIST_API_URL = 'https://graphql.anilist.co'
@@ -52,6 +72,14 @@ const MEDIA_LIST_QUERY = `
         genres
         tags { name rank }
         isAdult
+        averageScore
+        episodes
+        status
+        studios(isMain: true) {
+          nodes {
+            name
+          }
+        }
       }
     }
   }

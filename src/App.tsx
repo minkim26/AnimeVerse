@@ -8,6 +8,7 @@ import Profile from './pages/Profile.tsx'
 import PrivacyPolicy from './pages/PrivacyPolicy.tsx'
 import NotFound from './pages/NotFound.tsx'
 import Discover from './pages/Discover.tsx'
+import Watchlist from './pages/Watchlist.tsx'
 import ProtectedRoute from './components/ProtectedRoute.tsx'
 import RedirectIfAuthenticated from './components/RedirectIfAuthenticated.tsx'
 import RequireOnboarding from './components/RequireOnboarding.tsx'
@@ -64,6 +65,14 @@ export default function App() {
         element={
           <ProtectedRoute>
             <Profile />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/watchlist"
+        element={
+          <ProtectedRoute>
+            <Watchlist />
           </ProtectedRoute>
         }
       />

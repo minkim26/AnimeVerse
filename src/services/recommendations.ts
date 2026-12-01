@@ -20,6 +20,10 @@ export function toAniListAnime(anime: CachedAnime): AniListAnime {
     description: anime.synopsis,
     genres: [],
     tags: [],
+    averageScore: null,
+    episodes: null,
+    status: null,
+    studios: { nodes: [] },
   }
 }
 

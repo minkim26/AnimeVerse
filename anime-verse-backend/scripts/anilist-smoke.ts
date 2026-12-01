@@ -12,7 +12,8 @@ import { AniListNotFoundError, fetchMediaDetail, fetchMediaPage } from '../lib/a
 
 const { media, hasNextPage } = await fetchMediaPage({ page: 1, perPage: 5, sort: ['POPULARITY_DESC'], isAdult: false })
 assert.ok(media.length > 0, 'the popularity list is empty')
-assert.equal(typeof hasNextPage, 'boolean')
+// fetchMediaPage turns a missing pageInfo.hasNextPage into false, so only `true` proves AniList still sends it.
+assert.equal(hasNextPage, true, 'page 1 of 5 popular titles should have a next page')
 for (const anime of media) {
     assert.ok(anime.title.english ?? anime.title.romaji, `anime ${anime.id} has no title`)
     assert.ok(anime.coverImage.large, `anime ${anime.id} has no cover`)

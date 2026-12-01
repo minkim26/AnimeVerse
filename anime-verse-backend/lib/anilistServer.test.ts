@@ -87,6 +87,12 @@ describe('fetchAnimeById', () => {
         await expect(fetchAnimeById(4)).rejects.toThrow('HTTP 500')
     })
 
+    it('treats an HTTP 404 (how AniList answers an unknown id) as no Media', async () => {
+        mockAniListResponse({ errors: [{ message: 'Not Found.', status: 404 }], data: { Media: null } }, 404)
+
+        await expect(fetchAnimeById(7)).rejects.toThrow('no Media')
+    })
+
     it('throws when AniList reports a GraphQL error', async () => {
         mockAniListResponse({ errors: [{ message: 'Invalid id' }] })
 

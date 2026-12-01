@@ -179,6 +179,14 @@ describe('fetchBrowseAnime', () => {
     }
   })
 
+  it('sends page 1 for Shuffle, which the proxy would ignore but still validates (1 to 50)', async () => {
+    const fetchMock = mockProxy({ anime: [], hasNextPage: true })
+
+    await fetchBrowseAnime({ ...base, sort: 'Shuffle', page: 60 })
+
+    expect(lastRequest(fetchMock).query.get('page')).toBe('1')
+  })
+
   it('sends the requested page', async () => {
     const fetchMock = mockProxy({ anime: [], hasNextPage: false })
 

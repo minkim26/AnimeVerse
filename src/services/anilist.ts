@@ -94,7 +94,9 @@ export async function fetchBrowseAnime(
 ): Promise<{ anime: AniListAnime[]; hasNextPage: boolean }> {
   const params = new URLSearchParams({
     sort: opts.sort,
-    page: String(opts.page),
+    // Shuffle ignores the page, but the proxy still rejects anything outside 1 to 50, which
+    // Explore's Load More counter would pass after 50 clicks.
+    page: String(opts.sort === 'Shuffle' ? 1 : opts.page),
     showAdultContent: String(opts.showAdultContent),
   })
   if (opts.genres.length > 0) params.set('genres', opts.genres.join(','))

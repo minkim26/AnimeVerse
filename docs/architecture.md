@@ -7,17 +7,18 @@ This is a deeper breakdown of AnimeVerse's services and how they talk to each ot
 ```
 Browser (React SPA, Vite dev server on :5173 / vite preview or any static host)
   |
-  |-- calls directly ------------------> AniList public API (src/services/anilist.ts)
-  |
   |-- calls ------------------> Express API (:8000)
                                    |
                                    |-- Prisma ------> Postgres (users, preferences, watchlist,
                                    |                   reviews, quotes, titles, anime cache, swipes)
                                    |
                                    |-- Redis -------> rate limiting (avatar upload, swipes,
-                                   |                   watchlist, reviews)
+                                   |                   watchlist, reviews, /anilist)
                                    |                   + response cache (users/me, preferences/me,
                                    |                   quotes/random, titles/random)
+                                   |
+                                   |-- /anilist ----> AniList public API (Redis-cached, one
+                                   |                   shared 25 requests/minute budget)
                                    |
                                    |-- avatar upload -> Supabase Storage (avatars bucket)
                                    |                     + publishes a message to RabbitMQ
@@ -58,12 +59,14 @@ No application-level reverse proxy or API gateway sits between the frontend and 
 3. The route handler validates the request body with a Zod schema (`lib/zod.ts`), then reads/writes via Prisma, scoped to `req.user.id`. There is no separate authorization layer — ownership is enforced by always filtering/writing on the authenticated user's own ID, never a client-supplied one.
 4. Errors thrown by Zod or Prisma are caught by `server.ts`'s centralized error handler and translated to an HTTP status (`ZodError` → 400, Prisma `P2003` invalid foreign key → 400, Prisma `P2025` record not found → falls through to the 404 handler).
 
-## Request flow: AniList-backed pages (Browse & Search, random anime)
+## Request flow: AniList-backed pages (Discover, Browse & Search, random anime)
 
-The frontend calls `https://graphql.anilist.co` directly from the browser (`src/services/anilist.ts`) — the Express API is not involved at all for this data. This means:
+The frontend calls the Express API's `/anilist` routes (`src/services/anilist.ts` to `api/anilist.ts`), which call AniList's GraphQL API through `lib/anilistServer.ts`. Every route requires a signed-in user. This means:
 
-- No backend caching or rate-limiting sits in front of AniList; the app is subject to AniList's own public rate limits (30 requests/minute).
-- If AniList is unreachable or changes its response shape, the Express API's health has no bearing on whether Browse & Search/random-anime work.
+- Responses are cached in Redis: search for 10 minutes, the Discover deck for 1 hour, one anime's details for 24 hours. Concurrent identical misses share one AniList call.
+- Every call to AniList, including the anime-cache verification worker's, takes a slot from one budget of 25 requests per minute (`lib/anilistBudget.ts`). All users share it, where before each browser had AniList's 30 per minute to itself.
+- When the budget is empty, or AniList fails or returns a 429, the proxy serves an expired copy with `X-Cache: STALE` if it has one. Otherwise the client gets a 429 (with `Retry-After`) or a 502.
+- If AniList is unreachable and nothing is cached, Browse & Search and random-anime fail while the rest of the app keeps working.
 
 ## Request flow: avatar upload (async)
 
